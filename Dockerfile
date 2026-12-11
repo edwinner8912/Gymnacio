@@ -11,11 +11,12 @@ RUN npm run build
 # 2) Compilar el backend con el frontend dentro (carpeta static)
 FROM maven:3.9-eclipse-temurin-21 AS backend
 WORKDIR /app
+COPY backend/gymnacio/.mvn/settings-docker.xml /root/.m2/settings.xml
 COPY backend/gymnacio/pom.xml ./
-RUN mvn -q -B dependency:go-offline
+RUN mvn -B dependency:go-offline
 COPY backend/gymnacio/src ./src
 COPY --from=frontend /app/frontend/dist ./src/main/resources/static
-RUN mvn -q -B package -DskipTests && cp target/*.war app.war
+RUN mvn -B package -DskipTests && cp target/*.war app.war
 
 # 3) Imagen final, solo con Java
 FROM eclipse-temurin:21-jre-alpine
