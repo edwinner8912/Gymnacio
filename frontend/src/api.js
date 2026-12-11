@@ -1,0 +1,65 @@
+// Cliente del backend. En desarrollo Vite redirige /api a http://localhost:8080.
+const BASE = import.meta.env.VITE_API_URL ?? ''
+
+async function request(method, path, body) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (res.status === 204) return null
+  const text = await res.text()
+  const data = text ? JSON.parse(text) : null
+  if (!res.ok) {
+    throw new Error(data?.detail || data?.message || `Error ${res.status}`)
+  }
+  return data
+}
+
+const qs = (params) => {
+  const p = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') p.set(k, v)
+  })
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+export const api = {
+  // Máquinas
+  machines: (onlyAvailable = false) => request('GET', `/api/machines${qs({ onlyAvailable })}`),
+  createMachine: (m) => request('POST', '/api/machines', m),
+  updateMachine: (id, m) => request('PUT', `/api/machines/${id}`, m),
+  setMachineAvailability: (id, available) =>
+    request('PATCH', `/api/machines/${id}/availability${qs({ available })}`),
+  alternatives: (id) => request('GET', `/api/machines/${id}/alternatives`),
+
+  // Rutinas
+  routines: () => request('GET', '/api/routines'),
+  routine: (day) => request('GET', `/api/routines/${day}`),
+  saveRoutineDay: (d) => request('POST', '/api/routines', d),
+  deleteRoutineDay: (day) => request('DELETE', `/api/routines/${day}`),
+  addExercise: (day, e) => request('POST', `/api/routines/${day}/exercises`, e),
+  removeExercise: (day, id) => request('DELETE', `/api/routines/${day}/exercises/${id}`),
+
+  // Sesiones
+  activeSession: () => request('GET', '/api/sessions/active'),
+  nextDay: () => request('GET', '/api/sessions/next-day'),
+  sessions: () => request('GET', '/api/sessions'),
+  startSession: (dayNumber) => request('POST', `/api/sessions/start${qs({ dayNumber })}`),
+  finishSession: (id, bodyWeightKg, notes) =>
+    request('POST', `/api/sessions/${id}/finish${qs({ bodyWeightKg, notes })}`),
+
+  // Series
+  logSet: (log) => request('POST', '/api/workout-logs', log),
+  lastLog: (machineId) => request('GET', `/api/workout-logs/last${qs({ machineId })}`),
+  logsByDate: (date) => request('GET', `/api/workout-logs${qs({ date })}`),
+  machineHistory: (machineId) => request('GET', `/api/workout-logs/history${qs({ machineId })}`),
+  deleteLog: (id) => request('DELETE', `/api/workout-logs/${id}`),
+
+  // Peso corporal
+  recordWeight: (weightKg, notes) => request('POST', '/api/body-metrics', { weightKg, notes }),
+  weightHistory: () => request('GET', '/api/body-metrics'),
+  todayWeight: () => request('GET', '/api/body-metrics/today'),
+  deleteWeight: (id) => request('DELETE', `/api/body-metrics/${id}`),
+}
