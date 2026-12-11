@@ -2,18 +2,26 @@ package com.co.gymnacio.service;
 
 import com.co.gymnacio.dto.MachineRequest;
 import com.co.gymnacio.entity.Machine;
+import com.co.gymnacio.entity.MachinePhoto;
+import com.co.gymnacio.repository.MachinePhotoRepository;
 import com.co.gymnacio.repository.MachineRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class MachineService {
 
     private final MachineRepository machineRepository;
+    private final MachinePhotoRepository photoRepository;
+
+    private static final Set<String> PHOTO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 
     @Transactional(readOnly = true)
     public List<Machine> findAll(boolean onlyAvailable) {
@@ -66,6 +74,37 @@ public class MachineService {
         Machine machine = findById(id);
         return machineRepository.findByMuscleGroupIgnoreCaseAndAvailableTrueAndIdNotOrderByNameAsc(
                 machine.getMuscleGroup(), machine.getId());
+    }
+
+    @Transactional
+    public void savePhoto(Long machineId, String contentType, byte[] data) {
+        findById(machineId);
+        String type = contentType == null ? "" : contentType.split(";")[0].trim().toLowerCase();
+        if (!PHOTO_TYPES.contains(type)) {
+            throw new IllegalArgumentException("La foto debe ser JPG, PNG o WEBP");
+        }
+        if (data == null || data.length == 0) {
+            throw new IllegalArgumentException("La foto está vacía");
+        }
+        if (data.length > MachinePhoto.MAX_BYTES) {
+            throw new IllegalArgumentException("La foto es muy grande (máximo 2 MB)");
+        }
+        photoRepository.save(MachinePhoto.builder()
+                .machineId(machineId)
+                .contentType(type)
+                .data(data)
+                .updatedAt(LocalDateTime.now())
+                .build());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<MachinePhoto> findPhoto(Long machineId) {
+        return photoRepository.findById(machineId);
+    }
+
+    @Transactional
+    public void deletePhoto(Long machineId) {
+        photoRepository.deleteById(machineId);
     }
 
     private void validate(MachineRequest request) {

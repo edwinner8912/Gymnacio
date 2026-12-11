@@ -4,7 +4,11 @@ import com.co.gymnacio.dto.MachineRequest;
 import com.co.gymnacio.entity.Machine;
 import com.co.gymnacio.service.MachineService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -41,6 +45,31 @@ public class MachineController {
     @PatchMapping("/{id}/availability")
     public Machine setAvailability(@PathVariable Long id, @RequestParam boolean available) {
         return machineService.setAvailability(id, available);
+    }
+
+    /** Subir/reemplazar la foto: cuerpo = bytes de la imagen, Content-Type = image/jpeg|png|webp. */
+    @PutMapping("/{id}/photo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void uploadPhoto(@PathVariable Long id,
+                            @RequestHeader(HttpHeaders.CONTENT_TYPE) String contentType,
+                            @RequestBody byte[] data) {
+        machineService.savePhoto(id, contentType, data);
+    }
+
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<byte[]> photo(@PathVariable Long id) {
+        return machineService.findPhoto(id)
+                .map(p -> ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(p.getContentType()))
+                        .cacheControl(CacheControl.noCache())
+                        .body(p.getData()))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}/photo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePhoto(@PathVariable Long id) {
+        machineService.deletePhoto(id);
     }
 
     /** "Máquina ocupada": alternativas disponibles del mismo grupo muscular. */

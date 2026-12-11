@@ -28,6 +28,17 @@ async function request(method, path, body) {
   return data
 }
 
+// Para binarios (fotos): devuelve la Response cruda, con la clave de acceso
+async function rawRequest(method, path, body, contentType) {
+  const headers = {}
+  if (contentType) headers['Content-Type'] = contentType
+  const key = getAccessKey()
+  if (key) headers['X-Access-Key'] = key
+  const res = await fetch(BASE + path, { method, headers, body })
+  if (res.status === 401) window.dispatchEvent(new Event('gym:unauthorized'))
+  return res
+}
+
 const qs = (params) => {
   const p = new URLSearchParams()
   Object.entries(params).forEach(([k, v]) => {
@@ -45,6 +56,18 @@ export const api = {
   setMachineAvailability: (id, available) =>
     request('PATCH', `/api/machines/${id}/availability${qs({ available })}`),
   alternatives: (id) => request('GET', `/api/machines/${id}/alternatives`),
+  uploadPhoto: async (id, blob) => {
+    const res = await rawRequest('PUT', `/api/machines/${id}/photo`, blob, blob.type || 'image/jpeg')
+    if (!res.ok) {
+      const data = await res.json().catch(() => null)
+      throw new Error(data?.detail || `Error ${res.status}`)
+    }
+  },
+  deletePhoto: (id) => request('DELETE', `/api/machines/${id}/photo`),
+  photoBlob: async (id) => {
+    const res = await rawRequest('GET', `/api/machines/${id}/photo`)
+    return res.ok ? res.blob() : null
+  },
 
   // Rutinas
   routines: () => request('GET', '/api/routines'),
@@ -52,6 +75,7 @@ export const api = {
   saveRoutineDay: (d) => request('POST', '/api/routines', d),
   deleteRoutineDay: (day) => request('DELETE', `/api/routines/${day}`),
   addExercise: (day, e) => request('POST', `/api/routines/${day}/exercises`, e),
+  updateExercise: (day, id, e) => request('PUT', `/api/routines/${day}/exercises/${id}`, e),
   removeExercise: (day, id) => request('DELETE', `/api/routines/${day}/exercises/${id}`),
 
   // Sesiones
@@ -66,6 +90,7 @@ export const api = {
   logSet: (log) => request('POST', '/api/workout-logs', log),
   lastLog: (machineId) => request('GET', `/api/workout-logs/last${qs({ machineId })}`),
   logsByDate: (date) => request('GET', `/api/workout-logs${qs({ date })}`),
+  previousSession: (machineId) => request('GET', `/api/workout-logs/previous${qs({ machineId })}`),
   machineHistory: (machineId) => request('GET', `/api/workout-logs/history${qs({ machineId })}`),
   deleteLog: (id) => request('DELETE', `/api/workout-logs/${id}`),
 

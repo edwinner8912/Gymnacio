@@ -34,4 +34,7 @@ public class RoutineExercise {
     @Column(name = "rep_range", length = 20)
     @Builder.Default
     private String repRange = "10-12"; // Ej: "10-12"
+
+    @Column(name = "target_weight_kg")
+    private Double targetWeightKg; // Peso a usar ese día en este ejercicio (opcional)
 }

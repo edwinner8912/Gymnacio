@@ -36,6 +36,13 @@ public class WorkoutLogController {
         return workoutLogService.findHistoryByMachine(machineId);
     }
 
+    /** "Peso del día anterior": series de la última sesión antes de hoy (o antes de "before"). */
+    @GetMapping("/previous")
+    public List<WorkoutLogResponse> previousSession(@RequestParam Long machineId,
+                                                    @RequestParam(required = false) LocalDate before) {
+        return workoutLogService.findPreviousSession(machineId, before);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

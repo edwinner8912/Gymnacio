@@ -26,6 +26,10 @@ public class Machine {
     @Builder.Default
     private Boolean available = true; // Para marcar si está disponible o fuera de servicio
 
+    // true si la máquina tiene foto (tabla machine_photos); no se guarda como columna
+    @org.hibernate.annotations.Formula("(exists(select 1 from machine_photos p where p.machine_id = id))")
+    private Boolean hasPhoto;
+
     @Column(length = 500)
     private String notes; // Altura de asiento, agarre o tips de postura sin Valsalva
 }

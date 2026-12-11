@@ -44,6 +44,12 @@ public class RoutineController {
         return routineService.addExercise(dayNumber, request);
     }
 
+    @PutMapping("/{dayNumber}/exercises/{exerciseId}")
+    public RoutineDayResponse updateExercise(@PathVariable Integer dayNumber, @PathVariable Long exerciseId,
+                                             @RequestBody RoutineExerciseRequest request) {
+        return routineService.updateExercise(dayNumber, exerciseId, request);
+    }
+
     @DeleteMapping("/{dayNumber}/exercises/{exerciseId}")
     public RoutineDayResponse removeExercise(@PathVariable Integer dayNumber, @PathVariable Long exerciseId) {
         return routineService.removeExercise(dayNumber, exerciseId);

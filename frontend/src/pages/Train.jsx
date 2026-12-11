@@ -3,6 +3,8 @@ import { api } from '../api.js'
 import { formatTime, useTimers } from '../timers.jsx'
 import { RestTimerCard, Stopwatch } from '../components/Timers.jsx'
 import Modal from '../components/Modal.jsx'
+import MachinePhoto from '../components/MachinePhoto.jsx'
+import { fmtKg, shortDate } from '../format.js'
 
 // Estado local de la sesión (orden de la cola, series hechas, sustituciones por máquina ocupada)
 const stateKey = (sessionId) => `gym.session.${sessionId}`
@@ -75,6 +77,7 @@ export default function Train({ notify }) {
       const s = await api.startSession(selectedDay)
       localStorage.removeItem(stateKey(s.id))
       setSession(s)
+      window.scrollTo(0, 0)
       notify('¡Rutina iniciada! 💪')
     } catch (e) {
       notify(e.message, 'error')
@@ -108,13 +111,21 @@ export default function Train({ notify }) {
                 <div className="muted small">
                   {selected.exercises.length} ejercicios · ~{selected.estimatedMinutes ?? 50} min
                 </div>
-                <ol className="preview-list">
+                <div className="ex-rows">
                   {selected.exercises.map((e) => (
-                    <li key={e.id} className={e.machineAvailable ? '' : 'strike'}>
-                      {e.machineName} <span className="muted">· {e.targetSets}×{e.repRange}</span>
-                    </li>
+                    <div key={e.id} className="ex-row static">
+                      <MachinePhoto machineId={e.machineId} hasPhoto={e.machineHasPhoto} muscleGroup={e.muscleGroup} size={40} />
+                      <div className="ex-row-main">
+                        <b className={e.machineAvailable ? '' : 'strike'}>{e.machineName}</b>
+                        <span className="muted small">
+                          {e.targetSets}×{e.repRange}
+                          {e.lastWeightKg != null && ` · Anterior: ${fmtKg(e.lastWeightKg)}`}
+                        </span>
+                      </div>
+                      {e.targetWeightKg != null && <div className="kg-pill">{fmtKg(e.targetWeightKg)}</div>}
+                    </div>
                   ))}
-                </ol>
+                </div>
               </div>
             )}
           </>
@@ -185,7 +196,10 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
 
   const [machines, setMachines] = useState([])
   const [todayLogs, setTodayLogs] = useState([])
-  const [last, setLast] = useState(null)
+  const [previous, setPrevious] = useState([]) // series de la sesión anterior en la máquina actual
+  const [targets, setTargets] = useState(() =>
+    Object.fromEntries(exercises.map((e) => [e.id, e.targetWeightKg ?? null])),
+  )
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
   const [busyOpen, setBusyOpen] = useState(false)
@@ -197,7 +211,15 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
 
   const machine = freeMode
     ? machines.find((m) => m.id === state.freeMachineId)
-    : current && (sub ?? { id: current.machineId, name: current.machineName, muscleGroup: current.muscleGroup, notes: current.machineNotes })
+    : current && (sub ?? {
+        id: current.machineId,
+        name: current.machineName,
+        muscleGroup: current.muscleGroup,
+        notes: current.machineNotes,
+        hasPhoto: current.machineHasPhoto,
+      })
+  // El peso del día aplica a la máquina de la rutina, no a una sustituta
+  const targetKg = current && !sub ? targets[current.id] : null
 
   const setsDoneForCurrent = current ? state.sets[current.id] ?? 0 : todayLogs.filter((l) => l.machineId === machine?.id).length
   const nextSetNumber = setsDoneForCurrent + 1
@@ -209,16 +231,39 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
     refreshLogs()
   }, [refreshLogs])
 
-  // Al cambiar de máquina, traer lo último que se hizo en ella para precargar
+  // Al cambiar de máquina: traer la sesión anterior y precargar peso (el del día, o el anterior) y reps
   useEffect(() => {
-    setLast(null)
+    setPrevious([])
     if (!machine?.id) return
-    api.lastLog(machine.id).then((l) => {
-      setLast(l)
-      setWeight(l ? String(l.weightKg) : '')
-      setReps(l ? String(l.repsCompleted) : '')
+    let alive = true
+    api.previousSession(machine.id).then((logs) => {
+      if (!alive) return
+      setPrevious(logs)
+      const best = logs.reduce((a, l) => (!a || l.weightKg > a.weightKg ? l : a), null)
+      const kg = targetKg ?? best?.weightKg
+      setWeight(kg != null ? String(kg) : '')
+      const repsGuess = best?.repsCompleted ?? parseInt(current?.repRange ?? '', 10)
+      setReps(!isNaN(repsGuess) && repsGuess != null ? String(repsGuess) : '')
     }).catch(() => {})
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machine?.id])
+
+  const prevBest = previous.reduce((a, l) => (!a || l.weightKg > a.weightKg ? l : a), null)
+  const todaySets = machine ? todayLogs.filter((l) => l.machineId === machine.id) : []
+  const lastTodayKg = todaySets.at(-1)?.weightKg
+
+  const saveTarget = async (kg) => {
+    try {
+      await api.updateExercise(session.dayNumber, current.id, { targetWeightKg: kg })
+      setTargets((t) => ({ ...t, [current.id]: kg }))
+      notify(`Peso del Día ${session.dayNumber}: ${fmtKg(kg)} ✅`)
+    } catch (err) {
+      notify(err.message, 'error')
+    }
+  }
 
   const elapsed = Date.now() - (parseLocal(session.startedAt) ?? Date.now())
   void timers.restRemaining // re-render con el tick de los cronómetros
@@ -242,7 +287,6 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
         workoutDate: session.workoutDate,
       })
       refreshLogs()
-      setLast({ weightKg: kg, repsCompleted: r, workoutDate: session.workoutDate })
       if (current) {
         const doneSets = (state.sets[current.id] ?? 0) + 1
         const finishedExercise = doneSets >= current.targetSets
@@ -346,26 +390,58 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
 
       {machine && (
         <form className="card exercise" onSubmit={logSet}>
+          <div className="now-label">AHORA</div>
           <div className="exercise-head">
-            <div>
+            <MachinePhoto machineId={machine.id} hasPhoto={machine.hasPhoto} muscleGroup={machine.muscleGroup} size={84} className="big" />
+            <div className="exercise-title">
               <div className="muted small">{machine.muscleGroup}{sub ? ' · sustituta' : ''}</div>
               <div className="exercise-name">{machine.name}</div>
               {current && (
-                <div className="muted">Meta: {current.targetSets} series × {current.repRange} reps</div>
+                <div className="muted small">{current.targetSets} series × {current.repRange} reps</div>
               )}
             </div>
             <div className="set-badge">
               Serie<br /><b>{nextSetNumber}{current ? `/${current.targetSets}` : ''}</b>
             </div>
           </div>
-          {machine.notes && <div className="note">📝 {machine.notes}</div>}
-          <div className="last">
-            {last ? (
-              <>Última vez ({last.workoutDate}): <b>{last.weightKg} kg × {last.repsCompleted}</b></>
-            ) : (
-              'Primera vez en esta máquina'
-            )}
+
+          <div className="weight-compare">
+            <div className="wc-box today">
+              <span className="wc-label">Peso de hoy</span>
+              <b className="wc-value">{fmtKg(targetKg ?? (weight ? parseFloat(String(weight).replace(',', '.')) : null))}</b>
+              <span className="wc-sub">{targetKg != null ? `Peso del Día ${session.dayNumber}` : 'Sin peso definido'}</span>
+            </div>
+            <div className="wc-box">
+              <span className="wc-label">Sesión anterior</span>
+              {prevBest ? (
+                <>
+                  <b className="wc-value">{fmtKg(prevBest.weightKg)}</b>
+                  <span className="wc-sub">× {prevBest.repsCompleted} reps · {shortDate(prevBest.workoutDate)}</span>
+                </>
+              ) : (
+                <>
+                  <b className="wc-value">—</b>
+                  <span className="wc-sub">Primera vez</span>
+                </>
+              )}
+            </div>
           </div>
+          {previous.length > 1 && (
+            <div className="muted small">
+              Anterior: {previous.map((l) => `${fmtKg(l.weightKg).replace(' kg', '')}×${l.repsCompleted}`).join(' · ')} kg
+            </div>
+          )}
+          {todaySets.length > 0 && (
+            <div className="small">
+              Hoy: <b>{todaySets.map((l) => `${fmtKg(l.weightKg).replace(' kg', '')}×${l.repsCompleted}`).join(' · ')} kg</b>
+            </div>
+          )}
+          {current && !sub && lastTodayKg != null && lastTodayKg !== targetKg && (
+            <button type="button" className="btn small ghost" onClick={() => saveTarget(lastTodayKg)}>
+              💾 Guardar {fmtKg(lastTodayKg)} como peso del Día {session.dayNumber}
+            </button>
+          )}
+          {machine.notes && <div className="note">📝 {machine.notes}</div>}
           <div className="row">
             <label className="field">
               <span>Peso (kg)</span>
@@ -391,18 +467,31 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
       {!freeMode && state.queue.length > 1 && (
         <div className="card">
           <div className="card-title">Siguen</div>
-          <ol className="preview-list">
+          <div className="ex-rows">
             {state.queue.slice(1).map((id) => {
               const e = exercises.find((x) => x.id === id)
               if (!e) return null
+              const s = state.subs[id]
               return (
-                <li key={id}>
-                  {state.subs[id]?.name ?? e.machineName}{' '}
-                  <span className="muted">· {state.sets[id] ?? 0}/{e.targetSets}</span>
-                </li>
+                <div key={id} className="ex-row static">
+                  <MachinePhoto
+                    machineId={s?.id ?? e.machineId}
+                    hasPhoto={s ? s.hasPhoto : e.machineHasPhoto}
+                    muscleGroup={e.muscleGroup}
+                    size={36}
+                  />
+                  <div className="ex-row-main">
+                    <b>{s?.name ?? e.machineName}</b>
+                    <span className="muted small">
+                      {state.sets[id] ?? 0}/{e.targetSets} series
+                      {e.lastWeightKg != null && ` · Anterior: ${fmtKg(e.lastWeightKg)}`}
+                    </span>
+                  </div>
+                  {!s && targets[id] != null && <div className="kg-pill">{fmtKg(targets[id])}</div>}
+                </div>
               )
             })}
-          </ol>
+          </div>
         </div>
       )}
 

@@ -73,6 +73,18 @@ public class WorkoutLogService {
                 .toList();
     }
 
+    /** Series de la sesión anterior (la fecha más reciente antes de "before") en esa máquina. */
+    @Transactional(readOnly = true)
+    public List<WorkoutLogResponse> findPreviousSession(Long machineId, LocalDate before) {
+        LocalDate limit = before != null ? before : LocalDate.now();
+        return workoutLogRepository
+                .findTopByMachineIdAndWorkoutDateBeforeOrderByWorkoutDateDescWeightKgDesc(machineId, limit)
+                .map(last -> workoutLogRepository
+                        .findByMachineIdAndWorkoutDateOrderBySetNumberAsc(machineId, last.getWorkoutDate())
+                        .stream().map(this::toResponse).toList())
+                .orElse(List.of());
+    }
+
     /** Para deshacer una serie mal registrada. */
     @Transactional
     public void delete(Long id) {

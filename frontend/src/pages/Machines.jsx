@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import MachinePhoto, { invalidatePhoto, resizeImage } from '../components/MachinePhoto.jsx'
 
 const GROUPS = ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Bíceps', 'Tríceps', 'Abdomen', 'Glúteo', 'Cardio']
 const EMPTY = { name: '', muscleGroup: '', notes: '', available: true }
@@ -19,13 +20,32 @@ export default function Machines({ notify }) {
     e.preventDefault()
     const body = { name: editing.name, muscleGroup: editing.muscleGroup, notes: editing.notes || null, available: editing.available }
     try {
-      if (editing.id) await api.updateMachine(editing.id, body)
-      else await api.createMachine(body)
+      const saved = editing.id ? await api.updateMachine(editing.id, body) : await api.createMachine(body)
+      if (editing.photoBlob) {
+        await api.uploadPhoto(saved.id, editing.photoBlob)
+        invalidatePhoto(saved.id)
+      } else if (editing.removePhoto) {
+        await api.deletePhoto(saved.id)
+        invalidatePhoto(saved.id)
+      }
       notify(editing.id ? 'Máquina actualizada' : 'Máquina registrada ✅')
       setEditing(null)
       load()
     } catch (err) {
       notify(err.message, 'error')
+    }
+  }
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const blob = await resizeImage(file)
+      if (editing.photoPreview) URL.revokeObjectURL(editing.photoPreview)
+      setEditing((ed) => ({ ...ed, photoBlob: blob, photoPreview: URL.createObjectURL(blob), removePhoto: false }))
+    } catch (err) {
+      notify(err.message || 'No se pudo leer la foto', 'error')
     }
   }
 
@@ -60,6 +80,7 @@ export default function Machines({ notify }) {
           <ul className="machine-list">
             {machines.filter((m) => m.muscleGroup === g).map((m) => (
               <li key={m.id} className={m.available ? '' : 'off'}>
+                <MachinePhoto machineId={m.id} hasPhoto={m.hasPhoto} muscleGroup={m.muscleGroup} size={52} />
                 <button className="machine-main" onClick={() => showHistory(m)}>
                   <b>{m.name}</b>
                   {m.notes && <span className="muted small">{m.notes}</span>}
@@ -78,6 +99,30 @@ export default function Machines({ notify }) {
       {editing && (
         <Modal title={editing.id ? 'Editar máquina' : 'Registrar máquina'} onClose={() => setEditing(null)}>
           <form className="stack" onSubmit={save}>
+            <div className="photo-edit">
+              {editing.photoPreview ? (
+                <img src={editing.photoPreview} alt="" className="machine-photo" style={{ width: 96, height: 96 }} />
+              ) : (
+                <MachinePhoto
+                  machineId={editing.id}
+                  hasPhoto={editing.hasPhoto && !editing.removePhoto}
+                  muscleGroup={editing.muscleGroup}
+                  size={96}
+                />
+              )}
+              <div className="stack tight-stack">
+                <label className="btn small">
+                  📷 {editing.photoPreview || (editing.hasPhoto && !editing.removePhoto) ? 'Cambiar foto' : 'Agregar foto'}
+                  <input type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
+                </label>
+                {(editing.photoPreview || (editing.hasPhoto && !editing.removePhoto)) && (
+                  <button type="button" className="btn small ghost"
+                    onClick={() => setEditing({ ...editing, photoBlob: null, photoPreview: null, removePhoto: !!editing.hasPhoto })}>
+                    Quitar foto
+                  </button>
+                )}
+              </div>
+            </div>
             <label className="field">
               <span>Nombre</span>
               <input className="input" autoFocus required maxLength={120} placeholder="Ej: Press pecho sentado"
@@ -108,6 +153,9 @@ export default function Machines({ notify }) {
 
       {history && (
         <Modal title={`📈 ${history.machine.name}`} onClose={() => setHistory(null)}>
+          {history.machine.hasPhoto && (
+            <MachinePhoto machineId={history.machine.id} hasPhoto muscleGroup={history.machine.muscleGroup} size={220} className="hero-photo" />
+          )}
           {history.logs.length === 0 ? (
             <p className="muted">Sin registros todavía.</p>
           ) : (

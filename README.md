@@ -7,7 +7,9 @@ App para llevar tu rutina en el gimnasio desde el celular.
 | Empezar rutina | Pestaña **Entrenar** → elegir día → *Empezar Día N* (sugiere el siguiente día de la rotación) |
 | Máquina ocupada | Durante la rutina → *🚫 Máquina ocupada*: hacerla más tarde o cambiar a otra máquina del mismo músculo |
 | Se acabó por hoy | Durante la rutina → *🏁 Se acabó por hoy* (guarda duración, peso corporal y notas; muestra resumen) |
-| Registrar máquina | Pestaña **Máquinas** → *➕ Registrar máquina* (también editar y marcar dañada) |
+| Registrar máquina | Pestaña **Máquinas** → *➕ Registrar máquina* (también editar, marcar dañada y tomarle foto) |
+| Peso de cada ejercicio por día | Pestaña **Rutinas** → tocar el ejercicio → *Peso para este día (kg)*; o desde Entrenar con *💾 Guardar como peso del día* |
+| Ejercicio actual | Pestaña **Entrenar**: foto, peso de hoy y peso de la sesión anterior |
 | Registrar peso de hoy | Pestaña **Entrenar** o **Progreso** (un registro por día, con gráfica) |
 | Iniciar cronómetro | Tarjeta *⏱️ Cronómetro* |
 | Iniciar cronómetro de descanso | Arranca solo al registrar una serie, o desde *😮‍💨 Descanso*; suena y vibra al terminar |
@@ -80,9 +82,11 @@ Si `APP_ACCESS_KEY` está configurada, todas las rutas `/api/**` exigen la cabec
 | PUT | `/api/machines/{id}` | Editar |
 | PATCH | `/api/machines/{id}/availability?available=` | Dañada / disponible |
 | GET | `/api/machines/{id}/alternatives` | Máquina ocupada → alternativas |
+| GET/PUT/DELETE | `/api/machines/{id}/photo` | Foto de la máquina (PUT con bytes JPG/PNG/WEBP) |
 | GET/POST | `/api/routines` | Días de rutina |
 | GET/DELETE | `/api/routines/{day}` | Ver / borrar día |
-| POST | `/api/routines/{day}/exercises` | Agregar ejercicio |
+| POST | `/api/routines/{day}/exercises` | Agregar ejercicio (con `targetWeightKg`) |
+| PUT | `/api/routines/{day}/exercises/{id}` | Editar series, reps o peso |
 | DELETE | `/api/routines/{day}/exercises/{id}` | Quitar ejercicio |
 | POST | `/api/sessions/start?dayNumber=` | Empezar rutina |
 | GET | `/api/sessions/active` | Sesión en curso (204 si no hay) |
@@ -93,6 +97,7 @@ Si `APP_ACCESS_KEY` está configurada, todas las rutas `/api/**` exigen la cabec
 | GET | `/api/workout-logs?date=` | Series del día |
 | GET | `/api/workout-logs/last?machineId=` | Última serie en una máquina |
 | GET | `/api/workout-logs/history?machineId=` | Historial de una máquina |
+| GET | `/api/workout-logs/previous?machineId=` | Series de la sesión anterior (antes de hoy) |
 | DELETE | `/api/workout-logs/{id}` | Borrar serie |
 | GET/POST | `/api/body-metrics` | Historial / registrar peso |
 | GET | `/api/body-metrics/today` | Peso de hoy |

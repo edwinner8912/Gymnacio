@@ -4,12 +4,15 @@ import com.co.gymnacio.dto.RoutineDtos.*;
 import com.co.gymnacio.entity.Machine;
 import com.co.gymnacio.entity.RoutineDay;
 import com.co.gymnacio.entity.RoutineExercise;
+import com.co.gymnacio.entity.WorkoutLog;
 import com.co.gymnacio.repository.MachineRepository;
 import com.co.gymnacio.repository.RoutineDayRepository;
+import com.co.gymnacio.repository.WorkoutLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
@@ -19,6 +22,7 @@ public class RoutineService {
 
     private final RoutineDayRepository routineDayRepository;
     private final MachineRepository machineRepository;
+    private final WorkoutLogRepository workoutLogRepository;
 
     @Transactional(readOnly = true)
     public List<RoutineDayResponse> findAll() {
@@ -74,8 +78,38 @@ public class RoutineService {
                 .sortOrder(request.sortOrder() != null ? request.sortOrder() : nextOrder)
                 .targetSets(request.targetSets() != null ? request.targetSets() : 3)
                 .repRange(request.repRange() != null && !request.repRange().isBlank() ? request.repRange() : "10-12")
+                .targetWeightKg(validWeight(request.targetWeightKg()))
                 .build();
         day.getExercises().add(exercise);
+        return toResponse(routineDayRepository.save(day));
+    }
+
+    /** Editar series, reps, peso, orden o máquina de un ejercicio. Los campos null no cambian. */
+    @Transactional
+    public RoutineDayResponse updateExercise(Integer dayNumber, Long exerciseId, RoutineExerciseRequest request) {
+        RoutineDay day = getDay(dayNumber);
+        RoutineExercise exercise = day.getExercises().stream()
+                .filter(e -> e.getId().equals(exerciseId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Ejercicio " + exerciseId + " no existe en el día " + dayNumber));
+        if (request.machineId() != null && !request.machineId().equals(exercise.getMachine().getId())) {
+            exercise.setMachine(machineRepository.findById(request.machineId())
+                    .orElseThrow(() -> new NotFoundException("Máquina no encontrada con id: " + request.machineId())));
+        }
+        if (request.targetSets() != null) {
+            if (request.targetSets() < 1) throw new IllegalArgumentException("Las series deben ser 1 o más");
+            exercise.setTargetSets(request.targetSets());
+        }
+        if (request.repRange() != null && !request.repRange().isBlank()) {
+            exercise.setRepRange(request.repRange().trim());
+        }
+        if (request.targetWeightKg() != null) {
+            // 0 o negativo = quitar el peso
+            exercise.setTargetWeightKg(request.targetWeightKg() > 0 ? validWeight(request.targetWeightKg()) : null);
+        }
+        if (request.sortOrder() != null) {
+            exercise.setSortOrder(request.sortOrder());
+        }
         return toResponse(routineDayRepository.save(day));
     }
 
@@ -94,19 +128,36 @@ public class RoutineService {
                 .orElseThrow(() -> new NotFoundException("No existe rutina para el día " + dayNumber));
     }
 
+    private Double validWeight(Double kg) {
+        if (kg == null) return null;
+        if (kg < 0 || kg > 1000) throw new IllegalArgumentException("Peso inválido");
+        return kg;
+    }
+
     private RoutineDayResponse toResponse(RoutineDay day) {
+        LocalDate today = LocalDate.now();
         List<RoutineExerciseResponse> exercises = day.getExercises().stream()
                 .sorted(Comparator.comparing(RoutineExercise::getSortOrder))
-                .map(e -> new RoutineExerciseResponse(
-                        e.getId(),
-                        e.getSortOrder(),
-                        e.getMachine().getId(),
-                        e.getMachine().getName(),
-                        e.getMachine().getMuscleGroup(),
-                        e.getMachine().getAvailable(),
-                        e.getMachine().getNotes(),
-                        e.getTargetSets(),
-                        e.getRepRange()))
+                .map(e -> {
+                    WorkoutLog last = workoutLogRepository
+                            .findTopByMachineIdAndWorkoutDateBeforeOrderByWorkoutDateDescWeightKgDesc(e.getMachine().getId(), today)
+                            .orElse(null);
+                    return new RoutineExerciseResponse(
+                            e.getId(),
+                            e.getSortOrder(),
+                            e.getMachine().getId(),
+                            e.getMachine().getName(),
+                            e.getMachine().getMuscleGroup(),
+                            e.getMachine().getAvailable(),
+                            e.getMachine().getNotes(),
+                            e.getTargetSets(),
+                            e.getRepRange(),
+                            e.getTargetWeightKg(),
+                            Boolean.TRUE.equals(e.getMachine().getHasPhoto()),
+                            last != null ? last.getWorkoutDate() : null,
+                            last != null ? last.getWeightKg() : null,
+                            last != null ? last.getRepsCompleted() : null);
+                })
                 .toList();
         return new RoutineDayResponse(day.getId(), day.getDayNumber(), day.getTitle(),
                 day.getEstimatedMinutes(), exercises);

@@ -13,11 +13,13 @@ public final class RoutineDtos {
             Integer estimatedMinutes
     ) {}
 
+    /** Para agregar o editar un ejercicio. Al editar, los campos null no se cambian. */
     public record RoutineExerciseRequest(
             Long machineId,
             Integer sortOrder,
             Integer targetSets,
-            String repRange
+            String repRange,
+            Double targetWeightKg
     ) {}
 
     public record RoutineExerciseResponse(
@@ -29,7 +31,13 @@ public final class RoutineDtos {
             Boolean machineAvailable,
             String machineNotes,
             Integer targetSets,
-            String repRange
+            String repRange,
+            Double targetWeightKg,
+            Boolean machineHasPhoto,
+            // Sesión anterior (antes de hoy) en esa máquina: serie más pesada
+            java.time.LocalDate lastDate,
+            Double lastWeightKg,
+            Integer lastReps
     ) {}
 
     public record RoutineDayResponse(

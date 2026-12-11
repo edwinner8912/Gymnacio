@@ -204,3 +204,45 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .lock { min-height: 100dvh; justify-content: center; }
 .center-text { text-align: center; }
+
+/* Fotos de máquinas */
+.machine-photo {
+  border-radius: 12px; object-fit: cover; flex: 0 0 auto; background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.machine-photo.placeholder { display: flex; align-items: center; justify-content: center; }
+.machine-photo.big { border-radius: 16px; }
+.machine-photo.hero-photo { width: 100% !important; height: 220px !important; }
+.photo-edit { display: flex; gap: 14px; align-items: center; }
+.tight-stack { gap: 8px; }
+label.btn { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Filas de ejercicios con foto */
+.ex-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.ex-row {
+  display: flex; align-items: center; gap: 10px; text-align: left; width: 100%;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+  cursor: pointer;
+}
+.ex-row.static { cursor: default; }
+.ex-row-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.kg-pill {
+  background: var(--accent); color: var(--accent-ink); font-weight: 800;
+  border-radius: 999px; padding: 6px 10px; white-space: nowrap; font-size: 0.9rem;
+}
+.kg-pill.empty { background: transparent; color: var(--muted); border: 1px dashed var(--border); font-weight: 600; }
+
+/* Ejercicio actual: peso de hoy vs anterior */
+.now-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 1.5px; color: var(--accent); }
+.exercise-head { align-items: center; }
+.exercise-title { flex: 1; min-width: 0; }
+.weight-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wc-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.wc-box.today { border-color: var(--accent); background: #1f1c12; }
+.wc-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.wc-value { font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wc-box.today .wc-value { color: var(--accent); }
+.wc-sub { font-size: 0.8rem; color: var(--muted); }

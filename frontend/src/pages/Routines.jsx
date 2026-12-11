@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
+import MachinePhoto from '../components/MachinePhoto.jsx'
+import { fmtKg, shortDate } from '../format.js'
+
+const EMPTY_EX = { machineId: '', targetSets: 3, repRange: '10-12', targetWeightKg: '' }
 
 export default function Routines({ notify }) {
   const [routines, setRoutines] = useState([])
   const [machines, setMachines] = useState([])
   const [dayForm, setDayForm] = useState(null)
-  const [exerciseFor, setExerciseFor] = useState(null) // dayNumber
-  const [exForm, setExForm] = useState({ machineId: '', targetSets: 3, repRange: '10-12' })
+  const [exForm, setExForm] = useState(null) // { dayNumber, id?, machineId, targetSets, repRange, targetWeightKg }
 
   const load = useCallback(async () => {
     try {
@@ -48,25 +51,32 @@ export default function Routines({ notify }) {
     }
   }
 
-  const addExercise = async (e) => {
+  const saveExercise = async (e) => {
     e.preventDefault()
+    const kg = parseFloat(String(exForm.targetWeightKg).replace(',', '.'))
+    const body = {
+      machineId: Number(exForm.machineId),
+      targetSets: Number(exForm.targetSets) || 3,
+      repRange: exForm.repRange,
+      // Al editar, 0 = quitar el peso; al agregar, vacío = sin peso
+      targetWeightKg: isNaN(kg) ? (exForm.id ? 0 : null) : kg,
+    }
     try {
-      await api.addExercise(exerciseFor, {
-        machineId: Number(exForm.machineId),
-        targetSets: Number(exForm.targetSets) || 3,
-        repRange: exForm.repRange,
-      })
-      setExerciseFor(null)
-      setExForm({ machineId: '', targetSets: 3, repRange: '10-12' })
+      if (exForm.id) await api.updateExercise(exForm.dayNumber, exForm.id, body)
+      else await api.addExercise(exForm.dayNumber, body)
+      notify(exForm.id ? 'Ejercicio actualizado' : 'Ejercicio agregado')
+      setExForm(null)
       load()
     } catch (err) {
       notify(err.message, 'error')
     }
   }
 
-  const removeExercise = async (day, ex) => {
+  const removeExercise = async () => {
+    if (!confirm('¿Quitar este ejercicio del día?')) return
     try {
-      await api.removeExercise(day, ex.id)
+      await api.removeExercise(exForm.dayNumber, exForm.id)
+      setExForm(null)
       load()
     } catch (err) {
       notify(err.message, 'error')
@@ -93,20 +103,41 @@ export default function Routines({ notify }) {
             </div>
             <div className="row tight">
               <button className="btn small ghost" onClick={() => setDayForm({ ...d })}>Editar</button>
-              <button className="btn small ghost" onClick={() => deleteDay(d)}>🗑</button>
+              <button className="btn small ghost" onClick={() => deleteDay(d)} aria-label="Eliminar día">🗑</button>
             </div>
           </div>
-          <ol className="exercise-list">
+          <div className="ex-rows">
             {d.exercises.map((ex) => (
-              <li key={ex.id}>
-                <span className={ex.machineAvailable ? '' : 'strike'}>
-                  {ex.machineName} <span className="muted">· {ex.targetSets}×{ex.repRange}</span>
-                </span>
-                <button className="icon-btn" onClick={() => removeExercise(d.dayNumber, ex)} aria-label="Quitar">✕</button>
-              </li>
+              <button
+                key={ex.id}
+                className="ex-row"
+                onClick={() => setExForm({
+                  dayNumber: d.dayNumber,
+                  id: ex.id,
+                  machineId: ex.machineId,
+                  targetSets: ex.targetSets,
+                  repRange: ex.repRange,
+                  targetWeightKg: ex.targetWeightKg ?? '',
+                  last: ex,
+                })}
+              >
+                <MachinePhoto machineId={ex.machineId} hasPhoto={ex.machineHasPhoto} muscleGroup={ex.muscleGroup} size={44} />
+                <div className="ex-row-main">
+                  <b className={ex.machineAvailable ? '' : 'strike'}>{ex.machineName}</b>
+                  <span className="muted small">
+                    {ex.targetSets}×{ex.repRange}
+                    {ex.lastWeightKg != null && ` · Anterior: ${fmtKg(ex.lastWeightKg)}`}
+                  </span>
+                </div>
+                <div className={`kg-pill ${ex.targetWeightKg == null ? 'empty' : ''}`}>
+                  {ex.targetWeightKg != null ? fmtKg(ex.targetWeightKg) : '+ kg'}
+                </div>
+              </button>
             ))}
-          </ol>
-          <button className="btn ghost block" onClick={() => setExerciseFor(d.dayNumber)}>+ Agregar ejercicio</button>
+          </div>
+          <button className="btn ghost block" onClick={() => setExForm({ ...EMPTY_EX, dayNumber: d.dayNumber })}>
+            + Agregar ejercicio
+          </button>
         </div>
       ))}
 
@@ -134,12 +165,12 @@ export default function Routines({ notify }) {
         </Modal>
       )}
 
-      {exerciseFor && (
-        <Modal title={`Agregar al Día ${exerciseFor}`} onClose={() => setExerciseFor(null)}>
+      {exForm && (
+        <Modal title={exForm.id ? 'Editar ejercicio' : `Agregar al Día ${exForm.dayNumber}`} onClose={() => setExForm(null)}>
           {machines.length === 0 ? (
             <p className="muted">Primero registra máquinas en la pestaña Máquinas.</p>
           ) : (
-            <form className="stack" onSubmit={addExercise}>
+            <form className="stack" onSubmit={saveExercise}>
               <label className="field">
                 <span>Máquina</span>
                 <select className="input" required value={exForm.machineId}
@@ -150,6 +181,17 @@ export default function Routines({ notify }) {
                   ))}
                 </select>
               </label>
+              <label className="field">
+                <span>Peso para este día (kg)</span>
+                <input className="input big" inputMode="decimal" placeholder="Ej: 40"
+                  value={exForm.targetWeightKg}
+                  onChange={(e) => setExForm({ ...exForm, targetWeightKg: e.target.value })} />
+              </label>
+              {exForm.last?.lastWeightKg != null && (
+                <p className="muted small">
+                  Sesión anterior ({shortDate(exForm.last.lastDate)}): <b>{fmtKg(exForm.last.lastWeightKg)} × {exForm.last.lastReps}</b>
+                </p>
+              )}
               <div className="row">
                 <label className="field">
                   <span>Series</span>
@@ -162,7 +204,10 @@ export default function Routines({ notify }) {
                     onChange={(e) => setExForm({ ...exForm, repRange: e.target.value })} />
                 </label>
               </div>
-              <button className="btn primary block big">Agregar</button>
+              <button className="btn primary block big">{exForm.id ? 'Guardar' : 'Agregar'}</button>
+              {exForm.id && (
+                <button type="button" className="btn ghost block" onClick={removeExercise}>Quitar del día</button>
+              )}
             </form>
           )}
         </Modal>

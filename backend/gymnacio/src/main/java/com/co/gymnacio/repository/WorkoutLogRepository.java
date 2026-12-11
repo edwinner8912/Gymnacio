@@ -11,4 +11,9 @@ public interface WorkoutLogRepository extends JpaRepository<WorkoutLog, Long> {
     List<WorkoutLog> findByWorkoutDateOrderByIdAsc(LocalDate workoutDate);
 
     List<WorkoutLog> findTop50ByMachineIdOrderByWorkoutDateDescSetNumberAsc(Long machineId);
+
+    // Sesión anterior: la fecha más reciente antes de "before" (y su serie más pesada)
+    Optional<WorkoutLog> findTopByMachineIdAndWorkoutDateBeforeOrderByWorkoutDateDescWeightKgDesc(Long machineId, LocalDate before);
+
+    List<WorkoutLog> findByMachineIdAndWorkoutDateOrderBySetNumberAsc(Long machineId, LocalDate workoutDate);
 }
