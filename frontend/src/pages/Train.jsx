@@ -16,6 +16,20 @@ const loadState = (sessionId) => {
   }
 }
 
+/**
+ * Alinea el estado guardado con los ejercicios actuales del día: quita de la cola los que ya no existen
+ * y agrega al final los nuevos. Sin esto, una cola vieja deja la pantalla sin ejercicio actual.
+ */
+function reconcile(s, exercises) {
+  const ids = new Set(exercises.map((e) => e.id))
+  const queue = (s.queue ?? []).filter((id) => ids.has(id))
+  const done = (s.done ?? []).filter((id) => ids.has(id))
+  const missing = exercises.map((e) => e.id).filter((id) => !queue.includes(id) && !done.includes(id))
+  const next = { sets: {}, subs: {}, freeMachineId: null, ...s, queue: [...queue, ...missing], done }
+  const same = next.queue.length === s.queue?.length && next.queue.every((id, i) => id === s.queue[i]) && done.length === s.done?.length
+  return same ? s : next
+}
+
 // El backend envía LocalDateTime sin zona: se interpreta como hora local
 const parseLocal = (s) => (s ? new Date(s).getTime() : null)
 
@@ -181,17 +195,20 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
   const exercises = useMemo(() => routine?.exercises ?? [], [routine])
   const freeMode = exercises.length === 0
 
-  const [state, setState] = useState(() => {
-    const saved = loadState(session.id)
-    if (saved) return saved
-    return {
-      queue: exercises.map((e) => e.id), // ids pendientes en orden
-      done: [], // ids terminados
-      sets: {}, // id -> series hechas
-      subs: {}, // id -> máquina sustituta {id, name, muscleGroup}
-      freeMachineId: null,
-    }
-  })
+  const [state, setState] = useState(() =>
+    reconcile(
+      loadState(session.id) ?? {
+        queue: exercises.map((e) => e.id), // ids pendientes en orden
+        done: [], // ids terminados
+        sets: {}, // id -> series hechas
+        subs: {}, // id -> máquina sustituta {id, name, muscleGroup}
+        freeMachineId: null,
+      },
+      exercises,
+    ),
+  )
+  // Si la rutina cambió con la sesión abierta (ejercicios quitados o agregados), ajustar la cola
+  useEffect(() => setState((s) => reconcile(s, exercises)), [exercises])
   useEffect(() => localStorage.setItem(stateKey(session.id), JSON.stringify(state)), [state, session.id])
 
   const [machines, setMachines] = useState([])
@@ -390,9 +407,11 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
 
       {machine && (
         <form className="card exercise" onSubmit={logSet}>
-          <div className="now-label">AHORA</div>
+          <div className="now-label">
+            AHORA{current && ` · Ejercicio ${state.done.length + 1} de ${exercises.length}`}
+          </div>
+          <MachinePhoto machineId={machine.id} hasPhoto={machine.hasPhoto} muscleGroup={machine.muscleGroup} size={170} className="banner" />
           <div className="exercise-head">
-            <MachinePhoto machineId={machine.id} hasPhoto={machine.hasPhoto} muscleGroup={machine.muscleGroup} size={84} className="big" />
             <div className="exercise-title">
               <div className="muted small">{machine.muscleGroup}{sub ? ' · sustituta' : ''}</div>
               <div className="exercise-name">{machine.name}</div>
@@ -404,6 +423,16 @@ function ActiveSession({ session, routine, todayWeight, notify, onFinished }) {
               Serie<br /><b>{nextSetNumber}{current ? `/${current.targetSets}` : ''}</b>
             </div>
           </div>
+
+          {current && (
+            <div className="set-dots" aria-label={`Serie ${nextSetNumber} de ${current.targetSets}`}>
+              {Array.from({ length: current.targetSets }, (_, i) => (
+                <span key={i} className={i < setsDoneForCurrent ? 'done' : i === setsDoneForCurrent ? 'now' : ''}>
+                  {i + 1}
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="weight-compare">
             <div className="wc-box today">

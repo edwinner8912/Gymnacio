@@ -246,3 +246,13 @@ label.btn { display: inline-flex; align-items: center; justify-content: center; 
 .wc-value { font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .wc-box.today .wc-value { color: var(--accent); }
 .wc-sub { font-size: 0.8rem; color: var(--muted); }
+
+/* Ejercicio actual: foto grande y series como puntos */
+.machine-photo.banner { width: 100% !important; height: 180px !important; font-size: 80px !important; border-radius: 14px; object-fit: cover; }
+.set-dots { display: flex; gap: 6px; flex-wrap: wrap; }
+.set-dots span {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; font-size: 0.9rem; border: 2px solid var(--border); color: var(--muted);
+}
+.set-dots span.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.set-dots span.now { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
