@@ -201,3 +201,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .modal-head { display: flex; justify-content: space-between; align-items: center; }
 .modal-title { font-weight: 800; font-size: 1.1rem; }
+
+.lock { min-height: 100dvh; justify-content: center; }
+.center-text { text-align: center; }

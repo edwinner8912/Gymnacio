@@ -47,7 +47,32 @@ cd frontend; npm install; npm run dev
 
 Abre http://localhost:5173. Para usarlo desde el celular (misma red Wi‑Fi) abre `http://IP-DE-TU-PC:5173`.
 
+## Subir a internet (para usarla en el gym)
+
+Se sube **una sola app** a [Render](https://render.com): el `Dockerfile` compila el frontend y lo mete dentro del backend. La base de datos sigue en Supabase. No necesitas Docker en tu PC; Render construye la imagen.
+
+1. Sube el código a GitHub (rama `main` o la que quieras desplegar).
+2. Crea una cuenta en https://render.com (puedes entrar con GitHub).
+3. **New → Blueprint** → elige el repositorio `Gymnacio`. Render lee `render.yaml`.
+4. Llena las variables que te pide:
+
+   | Variable | Valor |
+   |---|---|
+   | `DB_URL` | `jdbc:postgresql://aws-1-us-east-2.pooler.supabase.com:5432/postgres` |
+   | `DB_USERNAME` | tu usuario de Supabase (el mismo de `secrets.properties`) |
+   | `DB_PASSWORD` | tu contraseña de Supabase |
+   | `APP_ACCESS_KEY` | una clave que inventes; la app te la pedirá una vez en cada celular |
+
+5. **Apply**. El primer build tarda unos 5–10 minutos. Al terminar tendrás una dirección tipo `https://gymnacio.onrender.com`.
+6. En el celular abre esa dirección, escribe tu clave y usa **Agregar a pantalla de inicio**.
+
+Cada vez que subas cambios a GitHub, Render vuelve a desplegar solo.
+
+**Plan gratis de Render:** si nadie usa la app por 15 minutos, se "duerme" y la primera vez que la abras tarda ~1 minuto en despertar. Ábrela al salir para el gym y estará lista al llegar. Si te molesta, el plan pagado más barato no se duerme.
+
 ## API
+
+Si `APP_ACCESS_KEY` está configurada, todas las rutas `/api/**` exigen la cabecera `X-Access-Key`.
 
 | Método | Ruta | Uso |
 |---|---|---|

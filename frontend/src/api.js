@@ -1,12 +1,24 @@
 // Cliente del backend. En desarrollo Vite redirige /api a http://localhost:8080.
 const BASE = import.meta.env.VITE_API_URL ?? ''
 
+// Clave de acceso (solo se pide cuando la app está en internet). Se guarda en el celular.
+const KEY_STORAGE = 'gym.accessKey'
+export const getAccessKey = () => localStorage.getItem(KEY_STORAGE) ?? ''
+export const setAccessKey = (k) => localStorage.setItem(KEY_STORAGE, k.trim())
+
 async function request(method, path, body) {
+  const headers = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const key = getAccessKey()
+  if (key) headers['X-Access-Key'] = key
   const res = await fetch(BASE + path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 401) {
+    window.dispatchEvent(new Event('gym:unauthorized'))
+  }
   if (res.status === 204) return null
   const text = await res.text()
   const data = text ? JSON.parse(text) : null
