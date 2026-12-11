@@ -10,6 +10,8 @@ export default function Machines({ notify }) {
   const [machines, setMachines] = useState([])
   const [editing, setEditing] = useState(null) // null | {id?, ...form}
   const [history, setHistory] = useState(null) // {machine, logs}
+  const [saving, setSaving] = useState(false)
+  const [addedCount, setAddedCount] = useState(0) // máquinas registradas seguidas con "registrar otra"
 
   const load = useCallback(() => api.machines().then(setMachines).catch((e) => notify(e.message, 'error')), [notify])
   useEffect(() => {
@@ -18,9 +20,15 @@ export default function Machines({ notify }) {
 
   const save = async (e) => {
     e.preventDefault()
+    if (saving) return
+    // "Guardar y registrar otra": deja el formulario abierto y vacío, con el mismo grupo muscular
+    const again = e.nativeEvent.submitter?.name === 'again'
     const body = { name: editing.name, muscleGroup: editing.muscleGroup, notes: editing.notes || null, available: editing.available }
+    const isNew = !editing.id
+    setSaving(true)
+    let saved = null
     try {
-      const saved = editing.id ? await api.updateMachine(editing.id, body) : await api.createMachine(body)
+      saved = isNew ? await api.createMachine(body) : await api.updateMachine(editing.id, body)
       if (editing.photoBlob) {
         await api.uploadPhoto(saved.id, editing.photoBlob)
         invalidatePhoto(saved.id)
@@ -28,11 +36,28 @@ export default function Machines({ notify }) {
         await api.deletePhoto(saved.id)
         invalidatePhoto(saved.id)
       }
-      notify(editing.id ? 'Máquina actualizada' : 'Máquina registrada ✅')
-      setEditing(null)
+      if (editing.photoPreview) URL.revokeObjectURL(editing.photoPreview)
+      if (again) {
+        setAddedCount((n) => n + 1)
+        setEditing({ ...EMPTY, muscleGroup: editing.muscleGroup })
+        notify(`✅ ${saved.name} registrada. Sigue con la próxima`)
+      } else {
+        setEditing(null)
+        notify(isNew ? 'Máquina registrada ✅' : 'Máquina actualizada')
+      }
       load()
     } catch (err) {
-      notify(err.message, 'error')
+      // Si la máquina se creó pero la foto no subió (mala señal), quedarse editando esa máquina
+      // con la foto pendiente: al reintentar no se duplica la máquina.
+      if (saved && isNew) {
+        setEditing((ed) => ({ ...ed, id: saved.id, hasPhoto: false }))
+        load()
+        notify(`La máquina se guardó, pero la foto no subió (${err.message}). Toca Guardar para reintentar.`, 'error')
+      } else {
+        notify(err.message, 'error')
+      }
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -97,7 +122,7 @@ export default function Machines({ notify }) {
       ))}
 
       {editing && (
-        <Modal title={editing.id ? 'Editar máquina' : 'Registrar máquina'} onClose={() => setEditing(null)}>
+        <Modal title={editing.id ? 'Editar máquina' : 'Registrar máquina'} onClose={() => { setEditing(null); setAddedCount(0) }}>
           <form className="stack" onSubmit={save}>
             <div className="photo-edit">
               {editing.photoPreview ? (
@@ -146,7 +171,17 @@ export default function Machines({ notify }) {
                 onChange={(e) => setEditing({ ...editing, available: e.target.checked })} />
               Disponible
             </label>
-            <button className="btn primary block big">Guardar</button>
+            <button className="btn primary block big" name="save" disabled={saving}>
+              {saving ? 'Guardando…' : 'Guardar'}
+            </button>
+            {!editing.id && (
+              <button className="btn ghost block" name="again" disabled={saving}>
+                ➕ Guardar y registrar otra
+              </button>
+            )}
+            {addedCount > 0 && !editing.id && (
+              <p className="muted small center-text">Llevas {addedCount} máquina(s) registradas seguidas.</p>
+            )}
           </form>
         </Modal>
       )}
